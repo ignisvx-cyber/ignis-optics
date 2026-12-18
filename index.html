@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>IGNIS / OPTICS — X-Metal</title><meta name="description" content="Uma experiência visual imersiva. Personalize os óculos X-Metal e explore o design em 3D.">
+<link rel="preload" href="./assets/start.webp" as="image"><link rel="stylesheet" href="./style.css">
+<link rel="modulepreload" href="./engine.mjs"><link rel="preload" href="./assets/optics.bin.part0" as="fetch" crossorigin><link rel="preload" href="./assets/optics.bin.part1" as="fetch" crossorigin>
+</head>
+<body>
+<header class="nav">
+ <a class="brand" href="#inicio" aria-label="Ignis Optics, início"><span class="mark"><i></i><i></i><i></i><i></i></span><span>IGNIS<span class="brand-sub">OPTICS</span></span></a>
+ <nav><a href="#inicio">Experiência</a><a href="#atelier">Atelier</a><a href="#colecao">Coleção</a></nav>
+ <button class="bag-toggle" id="open-bag" aria-label="Abrir sacola"><span class="bag-icon"></span><span>Sacola <span id="bag-count">0</span></span></button>
+</header>
+<main>
+<section id="inicio" class="story" aria-label="Experiência cinematográfica">
+ <div class="cinema">
+  <div class="intro-back"><div class="ember"></div><div class="glow glow-blue"></div><div class="horizon"></div><div class="grain"></div></div>
+  <div class="studio-back"></div>
+  <div class="avatar-view" id="avatar-view"><img id="poster" alt="" src="./assets/start.webp"><canvas id="scene" aria-label="Modelo 3D com óculos"></canvas></div>
+  <div class="intro-overlay"></div>
+  <div class="hero-copy" id="hero-copy">
+   <div class="hero-kicker"><span class="tiny-line"></span> X-METAL</div>
+   <h1>Além do<br><span>reflexo.</span></h1>
+   <p>O seu olhar. A sua identidade.</p>
+   <button class="hero-cta" id="start-ride"><span class="scroll-icon"><i></i></span> Role para entrar na experiência</button>
+  </div>
+  <div class="hero-bottom" id="hero-bottom">
+   <div class="selected-info"><span class="overline">X–METAL</span><strong id="hero-name">Ice Blue</strong><span id="hero-finish">Titanium · Ice Blue</span></div>
+   <div class="hero-looks" id="hero-looks" aria-label="Acabamentos disponíveis"></div>
+   <button class="skip" id="skip-intro">Ir ao produto <span>＋</span></button>
+  </div>
+  <div class="ride" id="ride" aria-hidden="true">
+   <div class="ride-road" id="ride-road"></div><canvas id="ride-lines"></canvas><div class="ride-bike" id="ride-bike"></div>
+   <div class="ride-color" id="ride-color"></div><div class="ride-vignette"></div>
+   <div class="ride-words" id="ride-words"><small>ATRAVÉS DAS LENTES</small><h2>Sinta o<br>horizonte.</h2></div>
+   <div class="ride-bottom"><span class="scroll-icon"><i></i></span><span>Continue rolando</span><div class="ride-progress"><i id="ride-progress"></i></div></div>
+  </div>
+  <div class="story-position" id="story-position"><span></span><span></span><span></span></div>
+ </div>
+</section>
+<section id="atelier" class="atelier">
+ <div class="studio-title"><small>IGNIS ATELIER</small><span id="studio-type">X-METAL</span></div>
+ <div class="product-visual" id="product-visual">
+  <span class="mode-label" id="mode-label">VISTA COMPLETA</span>
+  <div class="view-actions">
+   <button id="rotate-toggle" class="view-action active" title="Alternar rotação"><span>⟳</span> Girar</button>
+   <button id="explode-toggle" class="view-action"><span>⊞</span> Desmontar</button>
+   <button id="macro-toggle" class="view-action"><span>＋</span> Macro</button>
+   <button id="reset-view" class="view-action" aria-label="Restaurar visualização"><span>↺</span><span class="reset-label"> Restaurar</span></button>
+  </div>
+ </div>
+ <aside class="config">
+  <div class="config-top"><span class="overline">PERSONALIZE O SEU</span><h2>X-Metal</h2><p id="config-description">Titanium · Ice Blue</p></div>
+  <div class="config-options"><div class="option-head"><h3>Armação</h3><span id="frame-name">Titanium</span></div><div class="swatches" id="frame-swatches"></div></div>
+  <div class="config-options"><div class="option-head"><h3>Lentes</h3><span id="lens-name">Ice Blue</span></div><div class="swatches" id="lens-swatches"></div></div>
+  <label class="zoom-row" for="zoom-slider"><span>Zoom</span><input id="zoom-slider" type="range" min="1" max="2.2" step=".02" value="1"><span id="zoom-value">1.0×</span></label>
+  <button class="add-bag" id="add-bag">Adicionar à sacola <span>＋</span></button>
+  <p class="config-note">Apenas demonstração · sem compra real</p>
+ </aside>
+ <div class="studio-bottom"><span>ARMAÇÃO METÁLICA</span><span>LENTES INDEPENDENTES</span><span>ARRASTE PARA GIRAR</span></div>
+</section>
+<section class="collection" id="colecao">
+ <div class="collection-head"><div><span class="overline">X-METAL COLLECTION</span><h2>Escolha o seu reflexo.</h2></div><p>Um design. Seis combinações.<br>Personalize cada detalhe no atelier.</p></div>
+ <div class="collection-grid" id="collection-grid"></div>
+</section>
+</main>
+<footer><a class="brand" href="#inicio"><span class="mark"><i></i><i></i><i></i><i></i></span><span>IGNIS<span class="brand-sub">OPTICS</span></span></a><span>Conceito visual independente</span><a href="#inicio">Voltar ao início</a></footer>
+<div id="bag-overlay" class="bag-overlay" hidden></div>
+<aside class="bag-drawer" id="bag-drawer" aria-label="Sua sacola" aria-modal="true" role="dialog" hidden>
+ <div class="drawer-head"><h2>Sua sacola</h2><button id="close-bag" aria-label="Fechar sacola">×</button></div>
+ <div class="bag-items" id="bag-items"></div><div class="drawer-foot"><p>Seleção de demonstração. Nenhuma cobrança será realizada.</p><button id="continue-bag" class="add-bag">Continuar explorando</button></div>
+</aside>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
