@@ -10,31 +10,44 @@ export function unpack(buffer){
  return meshes
 }
 const clamp=x=>Math.min(1,Math.max(0,x));
+// A rigid pose for each end of the neck. Rotate about the same upper
+// cervical joint so the glasses and the jaw stay locked to the skull.
+function orientation(heading,nod,bank){
+ const C=Math.cos(heading),S=Math.sin(heading),A=Math.cos(nod),B=Math.sin(nod);
+ const U=Math.cos(bank),V=Math.sin(bank);
+ return [U*C,V*C,-S, U*S*B-V*A,V*S*B+U*A,C*B, U*S*A+V*B,V*S*A-U*B,C*A];
+}
+function jointOffset(base,matrix){
+ const y=-.145,z=-.10;
+ return [0,1,2].map(i=>(base[i+3]-matrix[i+3])*y+(base[i+6]-matrix[i+6])*z);
+}
 export function project(meshes,view){
  const {yaw,pitch,distance,scale,cx,cy,focus,face,lens,metal,explode}=view;
  // Matrices are column-major for the CPU and WebGL paths alike.
  const c=Math.cos(yaw),s=Math.sin(yaw),a=Math.cos(pitch),b=Math.sin(pitch);
  const base=[c,b*s,-a*s, 0,a,b, s,-b*c,a*c];
- let turn=base,dx=0,dy=0,dz=0;
+ let turn=base,torso=base,offset=[0,0,0],shoulderOffset=offset;
  if(face&&view.pose){
-  // Nod on the head's local axis, then turn and gently bank toward the pointer.
   const {heading,nod,bank}=view.pose;
-  const C=Math.cos(heading),S=Math.sin(heading),A=Math.cos(nod),B=Math.sin(nod);
-  const U=Math.cos(bank),V=Math.sin(bank);
-  turn=[U*C,V*C,-S, U*S*B-V*A,V*S*B+U*A,C*B, U*S*A+V*B,V*S*A-U*B,C*A];
-  // Keep the neck joint in the same place as the neutral bust.
-  const y=-.145,z=-.10;
-  dx=(base[3]-turn[3])*y+(base[6]-turn[6])*z;
-  dy=(base[4]-turn[4])*y+(base[7]-turn[7])*z;
-  dz=(base[5]-turn[5])*y+(base[8]-turn[8])*z;
+  turn=orientation(heading,nod,bank);
+  // Ease the shoulders into longer turns, especially across the resting pose.
+  const twist=heading-yaw;
+  const reach=clamp(Math.abs(twist)/.85);
+  const follow=.24+.36*reach*reach*(3-2*reach);
+  torso=orientation(yaw+twist*follow,nod*.15,bank*.20);
+  offset=jointOffset(base,turn);
+  shoulderOffset=jointOffset(base,torso);
  }
+ const [dx,dy,dz]=offset;
+ const [tx,ty,tz]=shoulderOffset;
+ const [t00,t10,t20,t01,t11,t21,t02,t12,t22]=torso;
  const fx=focus[0]*c+focus[2]*s,fz=focus[2]*c-focus[0]*s,fy=focus[1]*a-fz*b;
  const f=scale*(distance-fz*a-focus[1]*b);
  const [xx,yx,zx,xy,yy,zy,xz,yz,zz]=turn;
  for(const m of meshes){
   const {kind,data,screen:q}=m;
   m.active=kind!==0||face;if(!m.active)continue;
-  if(m.gpuHead){m.params={turn,base,offset:[dx,dy,dz],lens:[fx,fy,distance,f],cx,cy};continue}
+  if(m.gpuHead){m.params={turn,torso,offset,shoulderOffset,lens:[fx,fy,distance,f],cx,cy};continue}
   const glass=kind===2||kind===3,sign=kind===2?1:-1;
   const color=glass?lens:kind===4?[.22,.23,.25]:kind===5?[1.12,1.1,1.06]:metal;
   for(let i=0,j=0;i<data.length;i+=9,j+=8){
@@ -43,10 +56,18 @@ export function project(meshes,view){
    const X=data[i+3],Y=data[i+4],Z=data[i+5];
    let nx=X*xx+Y*xy+Z*xz,ny=X*yx+Y*yy+Z*yz,nz=X*zx+Y*zy+Z*zz;
    if(kind===0&&view.pose){
-    // The jaw moves with the face. Fade to a fixed torso down the neck.
-    const t=clamp((y+.84+.55*z)/.40),fixed=1-t*t*(3-2*t);
-    rx+=(x*c+z*s-rx)*fixed;ry+=(y-ry)*fixed;rz+=(z*c-x*s-rz)*fixed;
-    nx+=(X*c+Z*s-nx)*fixed;ny+=(Y-ny)*fixed;nz+=(Z*c-X*s-nz)*fixed;
+    // Keep the chin rigid and blend through the full length of the neck.
+    const t=clamp((y+.93+.48*z)/.55),body=1-t*t*(3-2*t);
+    if(body>0){
+     rx+=(x*t00+y*t01+z*t02+tx-rx)*body;
+     ry+=(x*t10+y*t11+z*t12+ty-ry)*body;
+     rz+=(x*t20+y*t21+z*t22+tz-rz)*body;
+     nx+=(X*t00+Y*t01+Z*t02-nx)*body;
+     ny+=(X*t10+Y*t11+Z*t12-ny)*body;
+     nz+=(X*t20+Y*t21+Z*t22-nz)*body;
+     const inv=1/Math.sqrt(nx*nx+ny*ny+nz*nz||1);
+     nx*=inv;ny*=inv;nz*=inv;
+    }
    }
    const iz=1/(distance-rz);
    q[j]=cx+(rx-fx)*f*iz;q[j+1]=cy-(ry-fy)*f*iz;q[j+2]=iz;
@@ -122,8 +143,8 @@ layout(location=2) in vec3 rgb;
 uniform vec2 resolution;
 layout(location=3) in float shadow;
 uniform bool head;
-uniform mat3 turn,base;
-uniform vec3 jointOffset;
+uniform mat3 turn,torso;
+uniform vec3 jointOffset,shoulderOffset;
 uniform vec4 lens;
 uniform vec2 center;
 float cube(float v){float x=clamp(v,0.,1.);return x*x*x;}
@@ -132,10 +153,10 @@ out vec3 shade;
 void main(){
  if(head){
  vec3 p=screen-vec3(0.,.1,0.);
- float weight=smoothstep(-.84,-.44,p.y+.55*p.z);
- vec3 v=mix(base*p,turn*p+jointOffset,weight);
+ float weight=smoothstep(-.93,-.38,p.y+.48*p.z);
+ vec3 v=mix(torso*p+shoulderOffset,turn*p+jointOffset,weight);
  vec3 normal=vec3(uv,rgb.x);
- vec3 n=mix(base*normal,turn*normal,weight);
+ vec3 n=normalize(mix(torso*normal,turn*normal,weight));
  float w=lens.z-v.z;
  vec2 pixel=center+(v.xy-lens.xy)*vec2(lens.w,-lens.w)/w;
  gl_Position=vec4((pixel/resolution*2.-1.)*vec2(1.,-1.)*w,w-.5,w);
@@ -184,7 +205,7 @@ export function renderer(canvas,meshes,textures,forceSoftware=false){
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.generateMipmap(gl.TEXTURE_2D)
  }
- const flag=gl.getUniformLocation(program,'head'),turn=gl.getUniformLocation(program,'turn'),base=gl.getUniformLocation(program,'base'),joint=gl.getUniformLocation(program,'jointOffset'),lens=gl.getUniformLocation(program,'lens'),center=gl.getUniformLocation(program,'center');
+ const flag=gl.getUniformLocation(program,'head'),turn=gl.getUniformLocation(program,'turn'),torso=gl.getUniformLocation(program,'torso'),shoulder=gl.getUniformLocation(program,'shoulderOffset'),joint=gl.getUniformLocation(program,'jointOffset'),lens=gl.getUniformLocation(program,'lens'),center=gl.getUniformLocation(program,'center');
  const buffers=meshes.map(m=>{
   const vao=gl.createVertexArray();gl.bindVertexArray(vao);const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   m.gpuHead=m.kind===0;
@@ -196,7 +217,7 @@ export function renderer(canvas,meshes,textures,forceSoftware=false){
   gl.viewport(0,0,canvas.width,canvas.height);gl.uniform2f(size,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   meshes.forEach((m,i)=>{if(!m.active)return;const {vao,buffer}=buffers[i];gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
    gl.uniform1i(flag,m.gpuHead?1:0);
-   if(m.gpuHead){const p=m.params;gl.uniformMatrix3fv(turn,false,p.turn);gl.uniformMatrix3fv(base,false,p.base);gl.uniform3fv(joint,p.offset);gl.uniform4fv(lens,p.lens);gl.uniform2f(center,p.cx,p.cy)}
+   if(m.gpuHead){const p=m.params;gl.uniformMatrix3fv(turn,false,p.turn);gl.uniformMatrix3fv(torso,false,p.torso);gl.uniform3fv(shoulder,p.shoulderOffset);gl.uniform3fv(joint,p.offset);gl.uniform4fv(lens,p.lens);gl.uniform2f(center,p.cx,p.cy)}
    else gl.bufferData(gl.ARRAY_BUFFER,m.screen,gl.DYNAMIC_DRAW);gl.bindTexture(gl.TEXTURE_2D,images.get(textures[m.kind]));gl.drawElements(gl.TRIANGLES,m.indices.length,gl.UNSIGNED_INT,0)
   })
  }}
